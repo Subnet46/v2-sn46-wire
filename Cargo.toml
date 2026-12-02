@@ -3,7 +3,7 @@ name = "sn46-wire"
 edition.workspace = true
 version.workspace = true
 publish.workspace = true
-description = "DRAFT: the bytes on the hot path: SSE events, usage, the one body rewrite, response cleaning."
+description = "The bytes on the hot path: SSE events, usage, the one body rewrite, response cleaning."
 
 [lints]
 workspace = true
