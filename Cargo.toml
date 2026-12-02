@@ -13,8 +13,8 @@ workspace = true
 memchr = "2"
 # One SIMD UTF-8 check per event or body instead of one per string (experiment M1, M7).
 simdutf8 = "0.1"
-sn46-hop = { git = "ssh://git@github.com/Subnet46/v2-sn46-shared.git", rev = "5f90db9b4a12c7ad43a33981660633cd4f7c241c" }
-sn46-types = { git = "ssh://git@github.com/Subnet46/v2-sn46-shared.git", rev = "5f90db9b4a12c7ad43a33981660633cd4f7c241c" }
+sn46-hop = { git = "ssh://git@github.com/Subnet46/v2-sn46-shared.git", rev = "1997d0271d0ea71a7c429d187f0823c3f5619916" }
+sn46-types = { git = "ssh://git@github.com/Subnet46/v2-sn46-shared.git", rev = "1997d0271d0ea71a7c429d187f0823c3f5619916" }
 thiserror = "2"
 
 [dev-dependencies]
