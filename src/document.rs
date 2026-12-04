@@ -16,10 +16,10 @@ use crate::sse::{SplitError, Splitter};
 
 /// Most tool calls one answer may hold.
 pub const TOOL_CALLS_MAX: usize = 128;
-/// Most bytes of text one answer may hold: content, refusal, and every part of every tool-call
-/// piece (id, type, name, arguments) together, as written. 65,536 output tokens fit many times
-/// over; a provider that ignores the output limit cannot grow the document without end (Codex gate
-/// pass 1).
+/// Most bytes of text one answer may hold: content, refusal, reasoning, and every part of every
+/// tool-call piece (id, type, name, arguments) together, as written. 65,536 output tokens fit many
+/// times over; a provider that ignores the output limit cannot grow the document without end (Codex
+/// gate pass 1).
 pub const TEXT_BYTES_MAX: usize = 8 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -67,6 +67,9 @@ pub struct Assembler {
     content: Option<Vec<u8>>,
     /// The same for `refusal` (an allowed field: a streaming customer reads it).
     refusal: Option<Vec<u8>>,
+    /// The same for `reasoning_content`: present only when the allow list kept it (thinking on,
+    /// Codex plan finding 8).
+    reasoning: Option<Vec<u8>>,
     /// Bytes of text taken so far, against [`TEXT_BYTES_MAX`].
     text_bytes: usize,
     tool_calls: Vec<ToolCall>,
@@ -94,6 +97,7 @@ impl std::fmt::Debug for Assembler {
         f.debug_struct("Assembler")
             .field("content_bytes", &self.content.as_ref().map(Vec::len))
             .field("refusal_bytes", &self.refusal.as_ref().map(Vec::len))
+            .field("reasoning_bytes", &self.reasoning.as_ref().map(Vec::len))
             .field("tool_calls", &self.tool_calls)
             .field("function_call", &self.function_call)
             .field("text_bytes", &self.text_bytes)
@@ -238,6 +242,12 @@ impl Assembler {
                         self.refusal.get_or_insert_with(Vec::new).extend_from_slice(body);
                     }
                 }
+                b"reasoning_content" => {
+                    if let Some((_, body)) = string_at(d, value) {
+                        self.take_text(body.len())?;
+                        self.reasoning.get_or_insert_with(Vec::new).extend_from_slice(body);
+                    }
+                }
                 b"tool_calls" if d.get(value) == Some(&b'[') => self.tool_calls(d, value)?,
                 b"function_call" if d.get(value) == Some(&b'{') => {
                     let call = self.function_call.get_or_insert_with(ToolCall::default);
@@ -322,6 +332,10 @@ impl Assembler {
         if let Some(refusal) = &self.refusal {
             out.extend_from_slice(b",\"refusal\":");
             quoted(out, refusal);
+        }
+        if let Some(reasoning) = &self.reasoning {
+            out.extend_from_slice(b",\"reasoning_content\":");
+            quoted(out, reasoning);
         }
         if let Some(call) = &self.function_call {
             out.extend_from_slice(b",\"function_call\":{\"name\":");
