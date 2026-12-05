@@ -6,6 +6,7 @@ use sn46_types::upstream::{ModelCheck, UsageReport};
 use sn46_wire::classify::{Scope, Signal, UsageError};
 use sn46_wire::clean::{
     CleanConfig, CleanConfigError, Cleaner, Dropped, Emitted, OPENAI_FIELDS, StripRule,
+    THINKING_OFF_FIELDS,
 };
 use sn46_wire::sse::{EVENT_BYTES_MAX, SplitError};
 use sn46_wire::stream::{ProxyStream, Totals};
@@ -929,4 +930,63 @@ fn an_unreadable_event_does_not_change_the_remembered_finish_reason() {
     );
     let (_, stream) = run(input.as_bytes(), &[], false);
     assert_eq!(stream.cleaner().last_finish().as_deref(), Some("error"));
+}
+
+fn reasoning_stream(reasoning: usize, answer: usize) -> String {
+    let mut stream = String::new();
+    for i in 0..reasoning {
+        stream.push_str(&format!(
+            "data: {{\"model\":\"{UPSTREAM}\",\"choices\":[{{\"index\":0,\"delta\":{{\"reasoning_content\":\"r{i}\"}}}}]}}\n\n"
+        ));
+    }
+    for i in 0..answer {
+        stream.push_str(&format!(
+            "data: {{\"model\":\"{UPSTREAM}\",\"choices\":[{{\"index\":0,\"delta\":{{\"content\":\"t{i}\"}}}}]}}\n\n"
+        ));
+    }
+    stream.push_str("data: [DONE]\n\n");
+    stream
+}
+
+fn cut_with(keep_only: &'static [StripRule], stream: &str, limit: u32) -> (String, ProxyStream) {
+    let cleaner = Cleaner::new(CleanConfig {
+        public_model: PUBLIC,
+        strip: &[],
+        keep_only: Some(keep_only),
+        keep_comments: false,
+        force_shape: false,
+    })
+    .unwrap();
+    let mut proxy = ProxyStream::new(cleaner, UPSTREAM, EVENT_BYTES_MAX);
+    proxy.cut_at(limit);
+    let mut out = Vec::new();
+    proxy.feed(stream.as_bytes(), &mut out).unwrap();
+    proxy.finish(&mut out).unwrap();
+    (String::from_utf8(out).unwrap(), proxy)
+}
+
+#[test]
+fn kept_reasoning_counts_toward_the_cut_and_stripped_reasoning_does_not() {
+    // Thinking on: the customer receives reasoning, and the limit covers it (Codex plan 3).
+    let (out, proxy) = cut_with(OPENAI_FIELDS, &reasoning_stream(4, 4), 3);
+    assert!(out.contains(r#""reasoning_content":"r2""#) && !out.contains("r3"), "{out}");
+    assert!(!out.contains(r#""content":"t0""#), "{out}");
+    assert_eq!(proxy.token_events(), 3);
+    // Thinking off: reasoning never reaches the customer and never counts.
+    let (out, proxy) = cut_with(THINKING_OFF_FIELDS, &reasoning_stream(4, 4), 3);
+    assert!(!out.contains("reasoning_content"), "{out}");
+    assert!(out.contains(r#""content":"t2""#) && !out.contains(r#""content":"t3""#), "{out}");
+    assert_eq!(proxy.token_events(), 3);
+    // Thinking on, a provider that names it only `reasoning`: stripped, so it never counts.
+    let alias = reasoning_stream(4, 4).replace("\"reasoning_content\"", "\"reasoning\"");
+    let (out, proxy) = cut_with(OPENAI_FIELDS, &alias, 3);
+    assert!(!out.contains(r#""reasoning""#), "{out}");
+    assert!(out.contains(r#""content":"t2""#) && !out.contains(r#""content":"t3""#), "{out}");
+    assert_eq!(proxy.token_events(), 3);
+    // A null `reasoning_content` beside the alias: still nothing the customer sees.
+    let null = reasoning_stream(4, 4)
+        .replace("\"reasoning_content\"", "\"reasoning_content\":null,\"reasoning\"");
+    let (out, proxy) = cut_with(OPENAI_FIELDS, &null, 3);
+    assert!(out.contains(r#""content":"t2""#) && !out.contains(r#""content":"t3""#), "{out}");
+    assert_eq!(proxy.token_events(), 3);
 }

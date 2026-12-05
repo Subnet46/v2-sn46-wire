@@ -52,8 +52,9 @@ impl Cleaning {
             self.totals.note(&verdict, self.expected_model);
         }
         let token = matches!(verdict.signal, Signal::Token | Signal::TokenTerminal);
-        // What counts toward the cut is answer text the customer receives, not the provider's
-        // raw tokens: reasoning the allow list strips is none (Codex gate pass 3).
+        // What counts toward the cut is output the customer receives, not the provider's raw
+        // tokens: reasoning the allow list strips is none, reasoning it keeps counts (Codex gate
+        // pass 3, plan finding 3).
         let answer = self.cleaner.retains_answer(&verdict);
         if emitted == Emitted::Forwarded && self.cut_at.is_some() {
             // Past the cut, refusal text goes like tokens: it is answer text too.
@@ -137,8 +138,8 @@ impl ProxyStream {
         self.cleaning.cut_at = Some(limit.max(1));
     }
 
-    /// Answer events forwarded to the customer so far (content or tool calls it received; stripped
-    /// reasoning is none): what was sent, when the answer is cut.
+    /// Output events forwarded to the customer so far (content, tool calls, or reasoning it
+    /// received; stripped reasoning is none): what was sent, when the answer is cut.
     pub fn token_events(&self) -> u32 {
         self.cleaning.token_events
     }

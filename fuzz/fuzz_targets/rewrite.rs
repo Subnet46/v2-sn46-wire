@@ -16,7 +16,7 @@
 use libfuzzer_sys::fuzz_target;
 use sn46_types::request::{ChatView, OutputLimit, ServingMode};
 use sn46_types::request::BODY_BYTES_MAX;
-use sn46_wire::rewrite::{CHAT_FIELDS, LimitKey, Outgoing, ROUTING_KEYS, Rewrite, RewriteConfig, RewriteError};
+use sn46_wire::rewrite::{CHAT_FIELDS, LimitKey, Outgoing, ROUTING_KEYS, Rewrite, RewriteConfig, RewriteError, ThinkingOn};
 use sn46_wire_reference::body::{self, Refused, Spec};
 
 const UPSTREAM: &str = "deepseek:v4.1@flash-1017";
@@ -33,7 +33,7 @@ fuzz_target!(|data: &[u8]| {
     let limit: OutputLimit = serde_json::from_str(&format!(r#"{{"tokens":{max_tokens},"defaulted":false}}"#)).unwrap();
     let allow = (control[0] & 4 == 4).then_some(CHAT_FIELDS);
     let body_bytes_max = if control[0] & 8 == 8 { 256 + usize::from(control[3]) * 8 } else { BODY_BYTES_MAX };
-    let config = RewriteConfig { upstream_model: UPSTREAM, limit_key, remove, allow, body_bytes_max };
+    let config = RewriteConfig { upstream_model: UPSTREAM, limit_key, remove, allow, body_bytes_max, thinking_on: ThinkingOn::Ask };
     let rewrite = Rewrite::new(config).unwrap();
     let outgoing = Outgoing { mode: ServingMode::ThinkingOff, limit, stream };
     let spec = Spec { upstream_model: UPSTREAM, limit_key, remove, max_tokens, stream, allow, body_bytes_max };

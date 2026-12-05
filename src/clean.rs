@@ -145,8 +145,9 @@ fn quote_into(text: &str, value: &mut Vec<u8>) {
 }
 
 /// The fields of an OpenAI chat completion and its chunks, by scope: a `keep_only` list to start
-/// from. The same schema as v1's strict decoder, less `reasoning` (a second spelling of
-/// `reasoning_content` that providers send beside it).
+/// from, and the response allow list for thinking on (ADR 0028). The same schema as v1's strict
+/// decoder, less `reasoning` (a second spelling of `reasoning_content` that providers send beside
+/// it) and `reasoning_details`.
 pub const OPENAI_FIELDS: &[StripRule] = &[
     StripRule { scope: Scope::Top, key: "id" },
     StripRule { scope: Scope::Top, key: "object" },
@@ -422,9 +423,11 @@ pub struct Cleaner {
     /// The provider's `created` as written (a number), from the first chunk that had one: our
     /// own `length` chunk carries it (Codex gate pass 6). Empty until seen.
     created: Vec<u8>,
-    /// Whether a delta's `content` and `tool_calls` reach the customer under these rules: what
-    /// counts as answer text for a cut (reasoning the allow list strips does not).
+    /// Whether a delta's `content`, `tool_calls`, `refusal` and `reasoning_content` reach the
+    /// customer under these rules: what counts as output for a cut (reasoning the allow list
+    /// strips does not; reasoning it keeps, thinking on, does: Codex plan finding 3).
     keeps_content: bool,
+    keeps_reasoning: bool,
     keeps_tool_calls: bool,
     keeps_refusal: bool,
     /// `"public-id"`, quotes included.
@@ -471,6 +474,7 @@ impl Cleaner {
             force_shape: config.force_shape,
             created: Vec::new(),
             keeps_content: false,
+            keeps_reasoning: false,
             keeps_tool_calls: false,
             keeps_refusal: false,
             model_value,
@@ -486,6 +490,7 @@ impl Cleaner {
         cleaner.keeps_content = delta_kept && !cut(Scope::Delta, "content");
         cleaner.keeps_tool_calls = delta_kept && !cut(Scope::Delta, "tool_calls");
         cleaner.keeps_refusal = delta_kept && !cut(Scope::Delta, "refusal");
+        cleaner.keeps_reasoning = delta_kept && !cut(Scope::Delta, "reasoning_content");
         cleaner.debug_check();
         Ok(cleaner)
     }
@@ -638,11 +643,13 @@ impl Cleaner {
         (verdict, emitted)
     }
 
-    /// Whether the event `verdict` was read from carried answer text that these rules let
-    /// through: content, tool calls or a refusal, not reasoning the allow list strips (Codex gate
-    /// passes 3 and 4).
+    /// Whether the event `verdict` was read from carried output that these rules let through:
+    /// content, tool calls, a refusal, or reasoning when the allow list keeps `reasoning_content`
+    /// (thinking on) and the event had text in it; not reasoning it strips, `reasoning` included
+    /// (Codex gate passes 3 and 4; multimodel review, 5 Dec).
     pub fn retains_answer(&self, verdict: &Verdict<'_>) -> bool {
         (self.keeps_content && verdict.visible_chars > 0)
+            || (self.keeps_reasoning && verdict.reasoning_content_chars > 0)
             || (self.keeps_tool_calls && verdict.tool_calls_bytes > 0)
             || (self.keeps_refusal && verdict.refusal_chars > 0)
     }
