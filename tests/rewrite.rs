@@ -5,7 +5,7 @@ use sn46_types::request::{BODY_BYTES_MAX, ChatView, OutputLimit, ServingMode};
 use sn46_types::upstream::PrepareError;
 use sn46_wire::rewrite::{
     LimitKey, Outgoing, REASONING_KEYS, ROUTING_KEYS, Rewrite, RewriteConfig, RewriteConfigError,
-    RewriteError, Rewritten,
+    RewriteError, Rewritten, ThinkingOn,
 };
 
 const UP: &str = "deepseek:v4.1@flash-1017";
@@ -25,6 +25,7 @@ fn rewriter() -> Rewrite {
         remove: ROUTING_KEYS,
         allow: None,
         body_bytes_max: BODY_BYTES_MAX,
+        thinking_on: ThinkingOn::Ask,
     })
     .unwrap()
 }
@@ -186,6 +187,7 @@ fn the_limit_key_is_per_provider() {
             remove: &[],
             allow: None,
             body_bytes_max: BODY_BYTES_MAX,
+            thinking_on: ThinkingOn::Ask,
         })
         .unwrap();
         let mut out = Vec::new();
@@ -553,6 +555,7 @@ fn a_rewrite_cannot_be_built_from_unsafe_settings() {
             remove,
             allow: None,
             body_bytes_max: BODY_BYTES_MAX,
+            thinking_on: ThinkingOn::Ask,
         })
         .map(|_| ())
     };
@@ -587,6 +590,7 @@ fn allowing(body_bytes_max: usize) -> Rewrite {
         remove: ROUTING_KEYS,
         allow: Some(sn46_wire::rewrite::CHAT_FIELDS),
         body_bytes_max,
+        thinking_on: ThinkingOn::Ask,
     })
     .unwrap()
 }
@@ -676,6 +680,7 @@ fn an_allow_list_or_limit_that_contradicts_the_rewrite_cannot_be_built() {
             remove: ROUTING_KEYS,
             allow: Some(allow),
             body_bytes_max,
+            thinking_on: ThinkingOn::Ask,
         })
         .map(|_| ())
     };
@@ -698,4 +703,47 @@ fn the_rewritten_body_is_held_to_the_providers_limit_too() {
     assert_eq!(apply_with(&at_limit, body.as_bytes()).map(|_| ()), Err(RewriteError::TooLarge));
     let (out, _) = apply_with(&allowing(body.len() + 200), body.as_bytes()).unwrap();
     assert!(out.len() <= body.len() + 200);
+}
+
+#[test]
+fn thinking_on_asks_for_reasoning_and_the_customers_own_switches_still_go() {
+    let mut out = Vec::new();
+    let outgoing = Outgoing { mode: ServingMode::ThinkingOn, limit: limit(64), stream: false };
+    let body = format!(
+        r#"{{"model":"{M}","reasoning_effort":"low","thinking":{{"type":"disabled"}},"messages":[{{"role":"user","content":"hi"}}]}}"#
+    );
+    rewriter().apply(body.as_bytes(), outgoing, &mut out).unwrap();
+    let text = String::from_utf8(out).unwrap();
+    assert!(
+        text.ends_with(r#""reasoning":{"enabled":true},"max_tokens":64,"stream":false}"#),
+        "{text}"
+    );
+    assert!(!text.contains("reasoning_effort") && !text.contains("disabled"), "{text}");
+}
+
+#[test]
+fn thinking_on_by_the_providers_default_writes_no_switch_and_still_drops_the_customers() {
+    let rewrite = Rewrite::new(RewriteConfig {
+        upstream_model: UP,
+        limit_key: LimitKey::MaxTokens,
+        remove: ROUTING_KEYS,
+        allow: None,
+        body_bytes_max: BODY_BYTES_MAX,
+        thinking_on: ThinkingOn::ProviderDefault,
+    })
+    .unwrap();
+    let mut out = Vec::new();
+    let body = format!(
+        r#"{{"model":"{M}","reasoning":{{"enabled":false}},"enable_thinking":false,"messages":[{{"role":"user","content":"hi"}}]}}"#
+    );
+    let on = Outgoing { mode: ServingMode::ThinkingOn, limit: limit(64), stream: false };
+    rewrite.apply(body.as_bytes(), on, &mut out).unwrap();
+    let text = String::from_utf8(out).unwrap();
+    assert!(!text.contains("reasoning") && !text.contains("enable_thinking"), "{text}");
+    assert!(text.ends_with(r#""max_tokens":64,"stream":false}"#), "{text}");
+    // Thinking off still says so, whatever the thinking-on form.
+    let mut out = Vec::new();
+    let off = Outgoing { mode: ServingMode::ThinkingOff, ..on };
+    rewrite.apply(body.as_bytes(), off, &mut out).unwrap();
+    assert!(String::from_utf8(out).unwrap().contains(r#""reasoning":{"enabled":false}"#));
 }

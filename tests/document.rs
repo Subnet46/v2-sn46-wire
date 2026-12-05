@@ -157,3 +157,17 @@ fn a_legacy_function_call_is_assembled() {
     assert_eq!(call["arguments"], "{\"a\":1}");
     assert_eq!(doc["choices"][0]["finish_reason"], "function_call");
 }
+
+#[test]
+fn kept_reasoning_is_assembled_beside_the_content() {
+    let stream = concat!(
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"think \"}}]}\n\n",
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"\\\"hard\\\"\"}}]}\n\n",
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"42\"},\"finish_reason\":\"stop\"}]}\n\n",
+    );
+    let doc = assemble(stream).unwrap();
+    assert_eq!(doc["choices"][0]["message"]["reasoning_content"], "think \"hard\"");
+    assert_eq!(doc["choices"][0]["message"]["content"], "42");
+    let plain = assemble("data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"x\"}}]}\n\n");
+    assert!(plain.unwrap()["choices"][0]["message"].get("reasoning_content").is_none());
+}

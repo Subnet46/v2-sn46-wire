@@ -126,6 +126,17 @@ pub enum LimitKey {
     Both,
 }
 
+/// How a thinking-on request asks for reasoning (forms probe, 4 Dec). The customer's own
+/// reasoning switches are removed either way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThinkingOn {
+    /// `"reasoning":{"enabled":true}`: GLM, whose default some providers serve without reasoning.
+    Ask,
+    /// Nothing: the provider's default thinks. Kimi and Qwen, where asking changes the rendered
+    /// prompt at some providers (DeepInfra and RedPill Qwen count 17 and 57 tokens, not 59).
+    ProviderDefault,
+}
+
 /// What a rewrite is built from, per provider. Compiled into the image, never configuration.
 #[derive(Debug, Clone, Copy)]
 pub struct RewriteConfig<'a> {
@@ -138,6 +149,8 @@ pub struct RewriteConfig<'a> {
     pub allow: Option<&'a [&'a str]>,
     /// The provider's largest body, in bytes (O13); never above `BODY_BYTES_MAX`.
     pub body_bytes_max: usize,
+    /// How a thinking-on request asks for reasoning.
+    pub thinking_on: ThinkingOn,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -312,6 +325,7 @@ pub struct Rewrite {
     /// The allow list (S2), as given.
     allow: Option<Vec<String>>,
     body_bytes_max: usize,
+    thinking_on: ThinkingOn,
 }
 
 impl Rewrite {
@@ -344,6 +358,7 @@ impl Rewrite {
             filter: 0,
             allow: None,
             body_bytes_max: config.body_bytes_max,
+            thinking_on: config.thinking_on,
         };
         for key in config.remove {
             rewrite.add_remove_key(key)?;
@@ -559,6 +574,10 @@ impl Rewrite {
         debug_assert!(outgoing.limit.tokens() >= 1);
         match outgoing.mode {
             ServingMode::ThinkingOff => splice.write(b"\"reasoning\":{\"enabled\":false}"),
+            ServingMode::ThinkingOn => match self.thinking_on {
+                ThinkingOn::Ask => splice.write(b"\"reasoning\":{\"enabled\":true}"),
+                ThinkingOn::ProviderDefault => {}
+            },
         }
         let mut digits = [0u8; 10];
         let limit = decimal(outgoing.limit.tokens(), &mut digits);

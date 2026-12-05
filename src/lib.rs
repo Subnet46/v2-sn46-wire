@@ -1,4 +1,4 @@
-//! DRAFT for review: the bytes on the hot path of SN46 v2.
+//! The bytes on the hot path of SN46 v2.
 //!
 //! Pure pieces, no I/O, no allocation per event (experiment M). The SSE splitter and the event
 //! classifier live in `sn46-hop`, because the router reads the same events (ADR 0013); they are
