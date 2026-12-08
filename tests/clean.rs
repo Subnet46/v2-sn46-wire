@@ -161,7 +161,7 @@ fn an_allowlist_cuts_whatever_is_not_named() {
     ));
     assert_eq!(String::from_utf8(out).unwrap(), expected);
     // What was cut was read first: the token and the usage count.
-    assert_eq!((proxy.totals().tokens, proxy.totals().reasoning_chars), (1, 2));
+    assert_eq!((proxy.totals().tokens, proxy.totals().reasoning_bytes), (1, 2));
     assert!(matches!(proxy.totals().usage, Some(Ok(_))));
     // A strip rule still cuts a field the allowlist names.
     const NO_ID: &[StripRule] = &[StripRule { scope: Scope::Top, key: "id" }];
@@ -572,7 +572,7 @@ fn the_router_tap_reads_what_the_proxy_wrote() {
     assert_eq!(signals, [Signal::Token, Signal::Terminal, Signal::Terminal, Signal::Done]);
     let (ours, theirs) = (tap.totals(), proxy.totals());
     assert_eq!(ours.model, ModelCheck::Expected, "the customer sees the public id");
-    assert_eq!((ours.visible_chars, ours.reasoning_chars), (5, 3));
+    assert_eq!((ours.visible_bytes, ours.reasoning_bytes), (6, 3), "h\u{e9}llo is 6 bytes");
     assert_eq!(
         (ours.tokens, ours.done, ours.terminal),
         (theirs.tokens, theirs.done, theirs.terminal)
@@ -751,7 +751,7 @@ fn a_floor_above_the_limit_is_cut_at_the_limit() {
     assert_eq!(proxy.dropped(Dropped::PastLimit), 13);
     let totals = proxy.totals();
     assert_eq!(
-        totals.visible_chars,
+        totals.visible_bytes,
         10 * 2 + 6 * 3,
         "the tap reads what the provider made: {totals:?}"
     );
@@ -875,7 +875,7 @@ fn only_retained_answer_text_counts_toward_the_cut() {
     assert!(!out.contains(" more") && !out.contains("hmm"), "{out}");
     assert!(out.contains(r#""finish_reason":"length""#), "{out}");
     assert_eq!(proxy.token_events(), 1);
-    assert_eq!(proxy.totals().reasoning_chars, 3, "the tap still reads the provider's own bytes");
+    assert_eq!(proxy.totals().reasoning_bytes, 3, "the tap still reads the provider's own bytes");
 }
 
 #[test]
@@ -892,6 +892,24 @@ fn refusal_text_counts_toward_the_cut_and_stops_after_it() {
     let out = String::from_utf8(out).unwrap();
     assert!(out.contains("I can") && out.contains(r#""finish_reason":"length""#), "{out}");
     assert!(!out.contains("not."), "{out}");
+    assert_eq!((proxy.token_events(), proxy.dropped(Dropped::PastLimit)), (1, 1));
+    // The refusal sent is output in our estimate too (Codex gate 1): "I can" is 5 bytes.
+    assert_eq!(proxy.output_tokens(), 2);
+}
+
+#[test]
+fn message_text_streamed_past_the_cut_is_dropped_too() {
+    // Codex gate 4: a streamed chunk carrying `message` text is no token event but is answer.
+    let mut proxy = proxy(&[], false);
+    proxy.cut_at(1);
+    let stream = concat!(
+        "data: {\"choices\":[{\"index\":0,\"message\":{\"content\":\"first\"}}]}\n\n",
+        "data: {\"choices\":[{\"index\":0,\"message\":{\"content\":\"second\"}}]}\n\n",
+    );
+    let mut out = Vec::new();
+    proxy.feed(stream.as_bytes(), &mut out).unwrap();
+    let out = String::from_utf8(out).unwrap();
+    assert!(out.contains("first") && !out.contains("second"), "{out}");
     assert_eq!((proxy.token_events(), proxy.dropped(Dropped::PastLimit)), (1, 1));
 }
 
@@ -989,4 +1007,35 @@ fn kept_reasoning_counts_toward_the_cut_and_stripped_reasoning_does_not() {
     let (out, proxy) = cut_with(OPENAI_FIELDS, &null, 3);
     assert!(out.contains(r#""content":"t2""#) && !out.contains(r#""content":"t3""#), "{out}");
     assert_eq!(proxy.token_events(), 3);
+}
+
+#[test]
+fn the_output_estimate_counts_what_the_customer_got_by_its_size() {
+    // A provider that packs many tokens into an event: 11 tokens of English and 2 of Chinese, not
+    // 2 events; the reasoning the thinking-off rules strip is not counted (Codex plan review 4).
+    let mut proxy = ProxyStream::new(
+        Cleaner::new(CleanConfig {
+            public_model: PUBLIC,
+            strip: &[],
+            keep_only: Some(sn46_wire::clean::THINKING_OFF_FIELDS),
+            keep_comments: false,
+            force_shape: true,
+        })
+        .unwrap(),
+        UPSTREAM,
+        EVENT_BYTES_MAX,
+    );
+    let stream = concat!(
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"abcdefgh\"}}]}\n\n",
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"The quick brown fox jumps over the lazy dog.\"}}]}\n\n",
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\\u4e2d\\u6587\"}}]}\n\n",
+    );
+    let mut out = Vec::new();
+    proxy.feed(stream.as_bytes(), &mut out).unwrap();
+    assert_eq!((proxy.token_events(), proxy.output_tokens()), (2, 13));
+    assert_eq!(
+        proxy.totals().own_tokens,
+        15,
+        "the totals read the provider's bytes, reasoning too"
+    );
 }

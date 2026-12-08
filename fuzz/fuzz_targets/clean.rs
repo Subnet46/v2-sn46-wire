@@ -196,8 +196,8 @@ fuzz_target!(|data: &[u8]| {
             let after = sn46_wire::classify::classify(got);
             assert_eq!((after.signal, after.unreadable), (verdict.signal, false));
             assert_eq!(
-                (after.visible_chars, after.reasoning_chars, after.tool_calls_bytes, after.usage),
-                (verdict.visible_chars, verdict.reasoning_chars, verdict.tool_calls_bytes, verdict.usage)
+                (after.visible_bytes, after.reasoning_bytes, after.tool_calls_bytes, after.usage),
+                (verdict.visible_bytes, verdict.reasoning_bytes, verdict.tool_calls_bytes, verdict.usage)
             );
         }
     };
@@ -229,8 +229,8 @@ fuzz_target!(|data: &[u8]| {
         let Some(data) = &block.data else { continue };
         let read = chunk::read(data);
         assert!(!read.unreadable, "{}", String::from_utf8_lossy(data));
-        let refusal = sn46_wire::classify::classify(data).refusal_chars;
-        tokens += u32::from(read.visible_chars > 0 || read.tool_calls_bytes > 0 || refusal > 0);
+        let refusal = sn46_wire::classify::classify(data).refusal_bytes;
+        tokens += u32::from(read.visible_bytes > 0 || read.tool_calls_bytes > 0 || refusal > 0);
         finishes += u32::from(read.finished);
     }
     assert!(tokens <= limit, "{tokens} answer events past a limit of {limit}");

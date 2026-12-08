@@ -2,9 +2,11 @@
 //! pass per event. When the provider's output floor is above the customer's limit (Surplus gives
 //! 16 tokens for any limit under 16, ADR 0005), [`ProxyStream::cut_at`] makes the stream end at
 //! the customer's limit: after that many token events our own `length` event closes the answer,
-//! and later tokens and finishes are dropped. An event usually carries one token; the provider's
-//! usage still arrives and is still read, so billing knows what the provider made and what was
-//! sent. [`ProxyStream`] reads the provider's own bytes and hands on cleaned, whole
+//! and later tokens and finishes are dropped. The cut counts events, which may carry several
+//! tokens each, so it can come late but never early; the provider's usage still arrives and is
+//! still read, so billing knows what the provider made and what was sent, and
+//! [`ProxyStream::output_tokens`] estimates what was sent from the size of its text.
+//! [`ProxyStream`] reads the provider's own bytes and hands on cleaned, whole
 //! events, keeping the same [`Totals`] as the router's `Tap` (`sn46-hop`). Fixed-size state, no
 //! allocation per event (experiment M2, M3).
 
@@ -27,6 +29,8 @@ struct Cleaning {
     cut_at: Option<u32>,
     /// Answer events forwarded: events whose content or tool calls reached the customer.
     token_events: u32,
+    /// Our estimate of the output tokens in those events ([`Cleaner::kept_tokens`]).
+    output_tokens: u64,
     /// Our `length` event was sent, or the provider's own finish arrived within the limit.
     cut_done: bool,
 }
@@ -41,6 +45,13 @@ const fn dropped_slot(reason: Dropped) -> usize {
 }
 
 impl Cleaning {
+    /// An answer event went to the customer.
+    fn forwarded(&mut self, verdict: &crate::classify::Verdict<'_>) {
+        self.token_events = self.token_events.saturating_add(1);
+        let tokens = self.cleaner.kept_tokens(verdict);
+        self.output_tokens = self.output_tokens.saturating_add(u64::from(tokens));
+    }
+
     /// Cleans one block into `out` and adds it to the totals.
     fn handle(&mut self, event: &Event<'_>, out: &mut Vec<u8>) {
         let before = out.len();
@@ -57,8 +68,9 @@ impl Cleaning {
         // pass 3, plan finding 3).
         let answer = self.cleaner.retains_answer(&verdict);
         if emitted == Emitted::Forwarded && self.cut_at.is_some() {
-            // Past the cut, refusal text goes like tokens: it is answer text too.
-            if self.cut_done && (token || verdict.finished || verdict.refusal_chars > 0) {
+            // Past the cut, refusal text goes like tokens: it is answer text too; so does any
+            // other text the answer keeps, a streamed `message` included (Codex gate 4).
+            if self.cut_done && (token || answer || verdict.finished || verdict.refusal_bytes > 0) {
                 out.truncate(before);
                 emitted = Emitted::Dropped(Dropped::PastLimit);
                 // Its usage is not past the limit: the event goes out without its choices.
@@ -70,7 +82,7 @@ impl Cleaning {
                     emitted = usage_only;
                 }
             } else if answer {
-                self.token_events = self.token_events.saturating_add(1);
+                self.forwarded(&verdict);
                 self.cut_done |= verdict.finished;
                 if !self.cut_done && Some(self.token_events) >= self.cut_at {
                     self.cleaner.cut_event(out);
@@ -78,7 +90,7 @@ impl Cleaning {
                 }
             }
         } else if emitted == Emitted::Forwarded && answer {
-            self.token_events = self.token_events.saturating_add(1);
+            self.forwarded(&verdict);
         }
         if let Emitted::Dropped(reason) = emitted {
             debug_assert_eq!(out.len(), before, "a dropped block leaves no bytes");
@@ -108,6 +120,7 @@ impl ProxyStream {
             dropped: [0; 4],
             cut_at: None,
             token_events: 0,
+            output_tokens: 0,
             cut_done: false,
         };
         Self { splitter: Splitter::new(event_bytes_max), cleaning }
@@ -144,6 +157,12 @@ impl ProxyStream {
         self.cleaning.token_events
     }
 
+    /// Our estimate of the output tokens forwarded to the customer so far: what the answer kept
+    /// of each event's text, at `sn46_hop::classify::BYTES_PER_TOKEN` bytes a token.
+    pub fn output_tokens(&self) -> u64 {
+        self.cleaning.output_tokens
+    }
+
     /// Ready for the next stream; buffers keep their capacity.
     pub fn reset(&mut self) {
         self.splitter.reset();
@@ -154,6 +173,7 @@ impl ProxyStream {
         self.cleaning.dropped = [0; 4];
         self.cleaning.cut_at = None;
         self.cleaning.token_events = 0;
+        self.cleaning.output_tokens = 0;
         self.cleaning.cut_done = false;
     }
 

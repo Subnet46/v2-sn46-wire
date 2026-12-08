@@ -16,14 +16,14 @@ pub struct Read {
     pub finished: bool,
     /// The first top-level `model` string, decoded.
     pub model: Option<String>,
-    pub visible_chars: u32,
-    pub reasoning_chars: u32,
+    pub visible_bytes: u32,
+    pub reasoning_bytes: u32,
     pub tool_calls_bytes: u32,
 }
 
 impl Read {
     fn plain(signal: Signal, unreadable: bool) -> Self {
-        Self { signal, unreadable, usage: UsageSeen::Absent, finished: false, model: None, visible_chars: 0, reasoning_chars: 0, tool_calls_bytes: 0 }
+        Self { signal, unreadable, usage: UsageSeen::Absent, finished: false, model: None, visible_bytes: 0, reasoning_bytes: 0, tool_calls_bytes: 0 }
     }
 }
 
@@ -42,8 +42,8 @@ fn text<'a>(entries: &'a [Entry], key: &str) -> Result<Option<&'a str>, ()> {
     }
 }
 
-fn chars(s: &str) -> u32 {
-    s.chars().count() as u32
+fn bytes(s: &str) -> u32 {
+    s.len() as u32
 }
 
 fn delta(entries: &[Entry], read: &mut Read, token: &mut bool) -> Result<(), ()> {
@@ -53,8 +53,8 @@ fn delta(entries: &[Entry], read: &mut Read, token: &mut bool) -> Result<(), ()>
     for s in [content, reasoning_content, reasoning].into_iter().flatten() {
         *token |= !s.is_empty();
     }
-    read.visible_chars += content.map_or(0, chars);
-    read.reasoning_chars += reasoning_content.or(reasoning).map_or(0, chars);
+    read.visible_bytes += content.map_or(0, bytes);
+    read.reasoning_bytes += reasoning_content.or(reasoning).map_or(0, bytes);
     match once(entries, "tool_calls")? {
         None => {}
         Some(e) => match &e.value {
@@ -69,6 +69,23 @@ fn delta(entries: &[Entry], read: &mut Read, token: &mut bool) -> Result<(), ()>
         },
     }
     Ok(())
+}
+
+/// A `message` (non-streamed answer): no token is read from it, only the size of its text, each
+/// member's last value (a repeat is not refused), as the classifier measures it.
+fn message(entries: &[Entry], read: &mut Read) {
+    let last = |key: &str| entries.iter().rev().find(|e| e.key == key);
+    let text = |key: &str| match last(key).map(|e| &e.value) {
+        Some(Node::Str(s)) => Some(bytes(s)),
+        _ => None,
+    };
+    read.visible_bytes += text("content").unwrap_or(0);
+    read.reasoning_bytes += text("reasoning_content").or(text("reasoning")).unwrap_or(0);
+    if let Some(e) = last("tool_calls") {
+        if matches!(&e.value, Node::Arr(calls) if !calls.is_empty()) {
+            read.tool_calls_bytes += (e.value_end - e.value_at) as u32;
+        }
+    }
 }
 
 fn count(entries: &[Entry], key: &str, flaws: &mut (bool, bool)) -> Option<u64> {
@@ -139,6 +156,10 @@ fn chunk(top: &[Entry]) -> Result<Read, ()> {
             // A message is an object or null, every time it occurs.
             if members.iter().any(|e| e.key == "message" && !matches!(e.value, Node::Obj(_) | Node::Null)) {
                 return Err(());
+            }
+            // The last message counts, as a last-value reader sees it.
+            if let Some(Node::Obj(m)) = members.iter().rev().find(|e| e.key == "message").map(|e| &e.value) {
+                message(m, &mut read);
             }
             match once(members, "delta")?.map(|e| &e.value) {
                 None | Some(Node::Null) => {}
