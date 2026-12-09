@@ -34,11 +34,14 @@ fn expected(cleaned: &[u8]) -> (Option<String>, Option<String>, bool) {
                     ("index", Node::Num(n)) if n.parse::<u64>().is_ok_and(|i| i != 0) => second = true,
                     ("delta", Node::Obj(delta)) => {
                         for e in delta {
-                            match (e.key.as_str(), &e.value) {
-                                ("content", Node::Str(text)) => content.get_or_insert_with(String::new).push_str(text),
-                                ("refusal", Node::Str(text)) => refusal.get_or_insert_with(String::new).push_str(text),
-                                _ => {}
+                            if let ("content", Node::Str(text)) = (e.key.as_str(), &e.value) {
+                                content.get_or_insert_with(String::new).push_str(text);
                             }
+                        }
+                        // A repeated refusal key: its last value, as a client reads it.
+                        let last = delta.iter().rev().find(|e| e.key == "refusal");
+                        if let Some(Node::Str(text)) = last.map(|e| &e.value) {
+                            refusal.get_or_insert_with(String::new).push_str(text);
                         }
                     }
                     _ => {}

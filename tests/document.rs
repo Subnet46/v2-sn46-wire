@@ -90,6 +90,19 @@ fn an_empty_answer_is_a_document_with_null_content() {
 }
 
 #[test]
+fn a_refusal_repeated_in_one_event_keeps_its_last_value() {
+    // Codex (estimate-cap): the classifier counts the last value, so the document holds only
+    // that one; otherwise text would be delivered that the output count never saw.
+    let stream = concat!(
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"refusal\":\"I \",\"refusal\":\"can\"}}]}\n\n",
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"refusal\":\"xyz\",\"refusal\":null}}]}\n\n",
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"refusal\":\"not.\"},\"finish_reason\":\"stop\"}]}\n\n",
+    );
+    let doc = assemble(stream).unwrap();
+    assert_eq!(doc["choices"][0]["message"]["refusal"], "cannot.");
+}
+
+#[test]
 fn a_refusal_is_assembled_like_content() {
     // Codex gate pass 1: a streaming customer reads the refusal, so must a non-streaming one.
     let stream = concat!(

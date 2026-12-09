@@ -217,13 +217,25 @@ impl Assembler {
         }
     }
 
+    /// An event's refusal text, after the text the events before it carried.
+    fn add_refusal(&mut self, body: Option<&[u8]>) -> Result<(), AssembleError> {
+        if let Some(body) = body {
+            self.take_text(body.len())?;
+            self.refusal.get_or_insert_with(Vec::new).extend_from_slice(body);
+        }
+        Ok(())
+    }
+
     fn delta(&mut self, d: &[u8], at: usize) -> Result<(), AssembleError> {
         let mut members = Members::open(d, at).ok_or(AssembleError::Unreadable)?;
         let mut buffer: KeyBuf = [0; json::KEY_BYTES_MAX];
+        // A repeated `refusal` key in one event: its last value, as the classifier counts it
+        // (`Verdict::refusal_bytes`) and a client reads it; a last null adds nothing.
+        let mut refusal: Option<&[u8]> = None;
         // Bounded by the event: every member consumes bytes of it.
         loop {
             let member = match members.next().ok_or(AssembleError::Unreadable)? {
-                Step::End(_) => return Ok(()),
+                Step::End(_) => return self.add_refusal(refusal),
                 Step::Member(member) => member,
             };
             let value = member.value;
@@ -236,12 +248,7 @@ impl Assembler {
                         self.content.get_or_insert_with(Vec::new).extend_from_slice(body);
                     }
                 }
-                b"refusal" => {
-                    if let Some((_, body)) = string_at(d, value) {
-                        self.take_text(body.len())?;
-                        self.refusal.get_or_insert_with(Vec::new).extend_from_slice(body);
-                    }
-                }
+                b"refusal" => refusal = string_at(d, value).map(|(_, body)| body),
                 b"reasoning_content" => {
                     if let Some((_, body)) = string_at(d, value) {
                         self.take_text(body.len())?;
