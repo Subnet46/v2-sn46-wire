@@ -648,10 +648,29 @@ impl Cleaner {
     /// (thinking on) and the event had text in it; not reasoning it strips, `reasoning` included
     /// (Codex gate passes 3 and 4; multimodel review, 5 Dec).
     pub fn retains_answer(&self, verdict: &Verdict<'_>) -> bool {
-        (self.keeps_content && verdict.visible_chars > 0)
-            || (self.keeps_reasoning && verdict.reasoning_content_chars > 0)
+        (self.keeps_content && verdict.visible_bytes > 0)
+            || (self.keeps_reasoning && verdict.reasoning_content_bytes > 0)
             || (self.keeps_tool_calls && verdict.tool_calls_bytes > 0)
-            || (self.keeps_refusal && verdict.refusal_chars > 0)
+            || (self.keeps_refusal && verdict.refusal_bytes > 0)
+    }
+
+    /// Our estimate of the output tokens of an event these rules let through
+    /// ([`Cleaner::retains_answer`]): only the parts they keep count; reasoning only when
+    /// `reasoning_content` is kept, and `reasoning`, which is always stripped, never (Codex plan
+    /// review 4; Codex gate 1).
+    pub fn kept_tokens(&self, verdict: &Verdict<'_>) -> u32 {
+        let bytes = [
+            (self.keeps_content, verdict.visible_bytes),
+            (self.keeps_reasoning, verdict.reasoning_content_bytes),
+            (self.keeps_tool_calls, verdict.tool_text_bytes),
+            (self.keeps_refusal, verdict.refusal_bytes),
+        ]
+        .into_iter()
+        .filter(|(kept, _)| *kept)
+        .fold(0u32, |sum, (_, bytes)| sum.saturating_add(bytes));
+        let tokens = verdict.tokens_in(bytes);
+        debug_assert!(tokens <= verdict.own_tokens().max(1));
+        tokens
     }
 
     /// Cleans `event` as [`Cleaner::event`] does, with its top-level `choices` cut: what is left

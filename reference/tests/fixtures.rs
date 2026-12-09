@@ -78,7 +78,7 @@ fn every_fixture_event_reads_the_same_as_the_slow_reference_and_v1() {
             assert!(!fast.unreadable && !slow.unreadable);
             assert_eq!(fast.usage, slow.usage);
             assert_eq!(fast.model.map(|m| String::from_utf8(m.as_written().to_vec()).unwrap()), slow.model);
-            assert_eq!((fast.visible_chars, fast.reasoning_chars, fast.tool_calls_bytes), (slow.visible_chars, slow.reasoning_chars, slow.tool_calls_bytes));
+            assert_eq!((fast.visible_bytes, fast.reasoning_bytes, fast.tool_calls_bytes), (slow.visible_bytes, slow.reasoning_bytes, slow.tool_calls_bytes));
         }
     }
 }

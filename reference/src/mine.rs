@@ -81,8 +81,8 @@ pub fn assert_classified(data: &[u8]) {
         other => panic!("model: {other:?}"),
     }
     assert_eq!(
-        (fast.visible_chars, fast.reasoning_chars, fast.tool_calls_bytes),
-        (slow.visible_chars, slow.reasoning_chars, slow.tool_calls_bytes)
+        (fast.visible_bytes, fast.reasoning_bytes, fast.tool_calls_bytes),
+        (slow.visible_bytes, slow.reasoning_bytes, slow.tool_calls_bytes)
     );
     if fast.unreadable {
         assert_eq!(fast.signal, Signal::Other);
