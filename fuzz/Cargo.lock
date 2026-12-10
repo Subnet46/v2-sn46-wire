@@ -1133,7 +1133,7 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 [[package]]
 name = "sn46-hop"
 version = "0.0.0"
-source = "git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=5a382801207124e2eaf081889c7e2c593edd60b4#5a382801207124e2eaf081889c7e2c593edd60b4"
+source = "git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=8f6e195d51561e5f33b5486fcdf0bce970874dc6#8f6e195d51561e5f33b5486fcdf0bce970874dc6"
 dependencies = [
  "aws-lc-rs",
  "bytes",
@@ -1149,7 +1149,7 @@ dependencies = [
 [[package]]
 name = "sn46-log"
 version = "0.0.0"
-source = "git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=5a382801207124e2eaf081889c7e2c593edd60b4#5a382801207124e2eaf081889c7e2c593edd60b4"
+source = "git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=8f6e195d51561e5f33b5486fcdf0bce970874dc6#8f6e195d51561e5f33b5486fcdf0bce970874dc6"
 dependencies = [
  "serde",
  "sn46-types",
@@ -1177,7 +1177,7 @@ dependencies = [
 [[package]]
 name = "sn46-types"
 version = "0.0.0"
-source = "git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=5a382801207124e2eaf081889c7e2c593edd60b4#5a382801207124e2eaf081889c7e2c593edd60b4"
+source = "git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=8f6e195d51561e5f33b5486fcdf0bce970874dc6#8f6e195d51561e5f33b5486fcdf0bce970874dc6"
 dependencies = [
  "blake2",
  "bs58",
