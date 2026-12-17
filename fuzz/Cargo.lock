@@ -1133,7 +1133,7 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 [[package]]
 name = "sn46-hop"
 version = "0.0.0"
-source = "git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=664f20cfa018a9ed789c724ac082e7c58f157f29#664f20cfa018a9ed789c724ac082e7c58f157f29"
+source = "git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=ca82d5ceed2a11a6d29446b9f2b4f05a82c9e238#ca82d5ceed2a11a6d29446b9f2b4f05a82c9e238"
 dependencies = [
  "aws-lc-rs",
  "bytes",
@@ -1141,43 +1141,18 @@ dependencies = [
  "serde",
  "serde_json",
  "simdutf8",
- "sn46-log 0.0.0 (git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=664f20cfa018a9ed789c724ac082e7c58f157f29)",
- "sn46-types 0.0.0 (git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=664f20cfa018a9ed789c724ac082e7c58f157f29)",
- "thiserror",
-]
-
-[[package]]
-name = "sn46-hop"
-version = "0.0.0"
-source = "git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=8f6e195d51561e5f33b5486fcdf0bce970874dc6#8f6e195d51561e5f33b5486fcdf0bce970874dc6"
-dependencies = [
- "aws-lc-rs",
- "bytes",
- "memchr",
- "serde",
- "serde_json",
- "simdutf8",
- "sn46-log 0.0.0 (git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=8f6e195d51561e5f33b5486fcdf0bce970874dc6)",
- "sn46-types 0.0.0 (git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=8f6e195d51561e5f33b5486fcdf0bce970874dc6)",
+ "sn46-log",
+ "sn46-types",
  "thiserror",
 ]
 
 [[package]]
 name = "sn46-log"
 version = "0.0.0"
-source = "git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=664f20cfa018a9ed789c724ac082e7c58f157f29#664f20cfa018a9ed789c724ac082e7c58f157f29"
+source = "git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=ca82d5ceed2a11a6d29446b9f2b4f05a82c9e238#ca82d5ceed2a11a6d29446b9f2b4f05a82c9e238"
 dependencies = [
  "serde",
- "sn46-types 0.0.0 (git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=664f20cfa018a9ed789c724ac082e7c58f157f29)",
-]
-
-[[package]]
-name = "sn46-log"
-version = "0.0.0"
-source = "git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=8f6e195d51561e5f33b5486fcdf0bce970874dc6#8f6e195d51561e5f33b5486fcdf0bce970874dc6"
-dependencies = [
- "serde",
- "sn46-types 0.0.0 (git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=8f6e195d51561e5f33b5486fcdf0bce970874dc6)",
+ "sn46-types",
 ]
 
 [[package]]
@@ -1202,23 +1177,7 @@ dependencies = [
 [[package]]
 name = "sn46-types"
 version = "0.0.0"
-source = "git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=664f20cfa018a9ed789c724ac082e7c58f157f29#664f20cfa018a9ed789c724ac082e7c58f157f29"
-dependencies = [
- "blake2",
- "bs58",
- "bytes",
- "memchr",
- "serde",
- "serde_json",
- "simdutf8",
- "thiserror",
- "xxhash-rust",
-]
-
-[[package]]
-name = "sn46-types"
-version = "0.0.0"
-source = "git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=8f6e195d51561e5f33b5486fcdf0bce970874dc6#8f6e195d51561e5f33b5486fcdf0bce970874dc6"
+source = "git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=ca82d5ceed2a11a6d29446b9f2b4f05a82c9e238#ca82d5ceed2a11a6d29446b9f2b4f05a82c9e238"
 dependencies = [
  "blake2",
  "bs58",
@@ -1237,8 +1196,8 @@ version = "0.0.0"
 dependencies = [
  "memchr",
  "simdutf8",
- "sn46-hop 0.0.0 (git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=664f20cfa018a9ed789c724ac082e7c58f157f29)",
- "sn46-types 0.0.0 (git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=664f20cfa018a9ed789c724ac082e7c58f157f29)",
+ "sn46-hop",
+ "sn46-types",
  "thiserror",
 ]
 
@@ -1248,7 +1207,7 @@ version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
  "serde_json",
- "sn46-types 0.0.0 (git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=664f20cfa018a9ed789c724ac082e7c58f157f29)",
+ "sn46-types",
  "sn46-wire",
  "sn46-wire-reference",
 ]
@@ -1260,9 +1219,9 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
- "sn46-hop 0.0.0 (git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=8f6e195d51561e5f33b5486fcdf0bce970874dc6)",
+ "sn46-hop",
  "sn46-relay",
- "sn46-types 0.0.0 (git+ssh://git@github.com/Subnet46/v2-sn46-shared.git?rev=8f6e195d51561e5f33b5486fcdf0bce970874dc6)",
+ "sn46-types",
  "sn46-wire",
 ]
 
